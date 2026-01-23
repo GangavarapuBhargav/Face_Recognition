@@ -1,16 +1,36 @@
 import sqlite3
-import numpy as np
+import pickle
+import os
+
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+DB_NAME = os.path.join(BASE_DIR, "faces.db")
+
+
+def create_table():
+    conn = sqlite3.connect(DB_NAME)
+    cursor = conn.cursor()
+
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS faces (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT NOT NULL,
+            encoding BLOB NOT NULL
+        )
+    """)
+
+    conn.commit()
+    conn.close()
 
 
 def save_face(name, encoding):
-    conn = sqlite3.connect("faces.db")
-    cursor = conn.cursor()
+    create_table()
 
-    encoding_blob = encoding.tobytes()
+    conn = sqlite3.connect(DB_NAME)
+    cursor = conn.cursor()
 
     cursor.execute(
         "INSERT INTO faces (name, encoding) VALUES (?, ?)",
-        (name, encoding_blob)
+        (name, pickle.dumps(encoding))
     )
 
     conn.commit()
@@ -18,20 +38,20 @@ def save_face(name, encoding):
 
 
 def load_faces():
-    conn = sqlite3.connect("faces.db")
+    create_table()
+
+    conn = sqlite3.connect(DB_NAME)
     cursor = conn.cursor()
 
     cursor.execute("SELECT name, encoding FROM faces")
     rows = cursor.fetchall()
-
     conn.close()
 
     names = []
     encodings = []
 
     for name, encoding_blob in rows:
-        encoding = np.frombuffer(encoding_blob, dtype=np.float64)
         names.append(name)
-        encodings.append(encoding)
+        encodings.append(pickle.loads(encoding_blob))
 
-    return encodings, names
+    return names, encodings
