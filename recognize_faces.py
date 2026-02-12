@@ -2,62 +2,40 @@ import cv2
 import numpy as np
 import face_recognition
 import time
-import threading
+
 from db_utils import load_faces
-
-from speech_text import run_stt_assistant, speak
-
-
-def load_data():
-    return load_faces()
-
-
-assistant_running = False
-
-
-def start_voice_assistant():
-    global assistant_running
-    assistant_running = True
-    try:
-        speak("You can speak now.")
-        run_stt_assistant(duration=4)
-    finally:
-        assistant_running = False
+from speech_text import speak, listen_once
+from commands import handle_simple_command
 
 
 def main():
-    global assistant_running
 
-    known_face_names, known_face_encodings = load_data()
+    known_face_names, known_face_encodings = load_faces()
 
     if not known_face_encodings:
-        print("[ERROR] No encodings found! Run face collection first.")
+        print("[ERROR] No encodings found. Run collect_faces.py first.")
         return
 
     cap = cv2.VideoCapture(0)
+
     if not cap.isOpened():
         print("[ERROR] Camera not accessible")
         return
 
-    # Performance tuning
     cap.set(cv2.CAP_PROP_FRAME_WIDTH, 640)
     cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
 
     process_this_frame = True
-    face_locations = []
-    face_names = []
+    last_seen_name = None  # 🔥 prevents greeting spam
 
-    print("[INFO] Face recognition started. Press 'q' to quit.")
-
-    last_trigger_time = 0
-    trigger_cooldown = 8  # seconds
-    greeted_users = set()
+    print("[INFO] Face Recognition Started. Press 'q' to quit.")
 
     while True:
         ret, frame = cap.read()
         if not ret:
             break
 
+        # Resize for speed
         small_frame = cv2.resize(frame, (0, 0), fx=0.5, fy=0.5)
         rgb_small = cv2.cvtColor(small_frame, cv2.COLOR_BGR2RGB)
 
@@ -66,8 +44,11 @@ def main():
             face_encodings = face_recognition.face_encodings(rgb_small, face_locations)
 
             face_names = []
+
             for face_encoding in face_encodings:
-                distances = face_recognition.face_distance(known_face_encodings, face_encoding)
+                distances = face_recognition.face_distance(
+                    known_face_encodings, face_encoding
+                )
 
                 if len(distances) == 0:
                     face_names.append("Unknown")
@@ -82,34 +63,41 @@ def main():
 
         process_this_frame = not process_this_frame
 
-        # Draw results
+        # Draw green boxes
         for (top, right, bottom, left), name in zip(face_locations, face_names):
             top *= 2
             right *= 2
             bottom *= 2
             left *= 2
 
-            cv2.rectangle(frame, (left, top), (right, bottom), (0, 255, 0), 2)
-            cv2.putText(frame, name, (left, top - 10),
-                        cv2.FONT_HERSHEY_SIMPLEX, 0.9, (0, 255, 0), 2)
+            cv2.rectangle(frame, (left, top), (right, bottom),
+                          (0, 255, 0), 2)
 
-        current_time = time.time()
+            cv2.putText(frame, name, (left, top - 10),
+                        cv2.FONT_HERSHEY_SIMPLEX,
+                        0.9, (0, 255, 0), 2)
+
         recognized = [n for n in face_names if n != "Unknown"]
 
-        # ✅ Trigger assistant only for recognized users
         if recognized:
             name = recognized[0]
 
-            if name not in greeted_users:
-                greeted_users.add(name)
-                speak(f"Hello {name}. Face recognized.")
+            # 🔥 Only greet once per appearance
+            if last_seen_name != name:
+                speak(f"Hi {name}")
+                last_seen_name = name
 
-            if (not assistant_running) and (current_time - last_trigger_time > trigger_cooldown):
-                last_trigger_time = current_time
+            # Listen for command
+            user_text = listen_once(duration=3)
 
-                t = threading.Thread(target=start_voice_assistant)
-                t.daemon = True
-                t.start()
+            if user_text:
+                handle_simple_command(user_text)
+
+            time.sleep(1)
+
+        else:
+            # Reset if face leaves frame
+            last_seen_name = None
 
         cv2.imshow("Face Recognition", frame)
 

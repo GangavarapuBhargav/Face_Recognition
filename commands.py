@@ -1,28 +1,20 @@
-import os
-import subprocess
-import platform
+def handle_simple_command(text):
+    text = text.lower()
 
+    if "forward" in text:
+        print("MOVE_FORWARD")
 
-def open_chrome():
-    system = platform.system()
+    elif "backward" in text:
+        print("MOVE_BACKWARD")
 
-    if system == "Darwin":  # ✅ macOS
-        subprocess.Popen(["open", "-a", "Google Chrome"])
-        return True
+    elif "left" in text:
+        print("TURN_LEFT")
 
-    elif system == "Linux":
-        # ✅ Try common Linux chrome commands
-        for cmd in ["google-chrome", "google-chrome-stable", "chromium", "chromium-browser"]:
-            try:
-                if subprocess.call(["which", cmd], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) == 0:
-                    subprocess.Popen([cmd])
-                    return True
-            except Exception:
-                pass
-        return False
+    elif "right" in text:
+        print("TURN_RIGHT")
 
-    elif system == "Windows":
-        os.system("start chrome")
-        return True
+    elif "stop" in text:
+        print("STOP")
 
-    return False
+    else:
+        print("Unknown command")
